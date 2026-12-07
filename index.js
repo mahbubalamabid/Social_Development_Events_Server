@@ -7,8 +7,13 @@ const verifyToken = require('./middleware/verifyToken');
 const app = express();
 const port = process.env.PORT || 5000;
 
+const clientUrl = (process.env.CLIENT_URL || 'http://localhost:3000').replace(
+  /\/$/,
+  ''
+);
+
 const allowedOrigins = [
-  process.env.CLIENT_URL || 'http://localhost:3000',
+  clientUrl,
   'http://localhost:3000',
   'http://127.0.0.1:3000',
 ];
@@ -21,14 +26,20 @@ app.use(
 );
 app.use(express.json());
 
-const mongoUri = process.env.MONGODB_URI;
-const client = new MongoClient(mongoUri);
+let clientInstance;
 let dbInstance;
 
 async function getCollections() {
+  const mongoUri = process.env.MONGODB_URI;
+  if (!mongoUri) {
+    throw new Error('MONGODB_URI is not configured in environment variables.');
+  }
+  if (!clientInstance) {
+    clientInstance = new MongoClient(mongoUri);
+  }
   if (!dbInstance) {
-    await client.connect();
-    dbInstance = client.db('socialServeDB');
+    await clientInstance.connect();
+    dbInstance = clientInstance.db('socialServeDB');
   }
   return {
     eventsCollection: dbInstance.collection('events'),
@@ -405,6 +416,10 @@ app.post('/api/joined-events', verifyToken, async (req, res) => {
   }
 });
 
-app.listen(port, () => {
-  console.log(`Server is running on port ${port}`);
-});
+if (!process.env.VERCEL) {
+  app.listen(port, () => {
+    console.log(`Server is running on port ${port}`);
+  });
+}
+
+module.exports = app;
